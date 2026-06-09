@@ -9,6 +9,10 @@ import {
 } from './checkpoint-lib.mjs';
 
 function parseArgs(argv) {
+  if (argv[0] === '--help' || argv[0] === '-h') {
+    return { help: true };
+  }
+
   const [command, ...rest] = argv;
   const options = { command };
 

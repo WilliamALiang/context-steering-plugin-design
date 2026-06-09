@@ -7,6 +7,13 @@ import test from 'node:test';
 
 const cliPath = new URL('./context-steering.mjs', import.meta.url).pathname;
 
+test('top-level help prints usage', () => {
+  const result = spawnSync('node', [cliPath, '--help'], { encoding: 'utf8' });
+
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /Usage:/);
+});
+
 function tmpWorkspace() {
   return mkdtempSync(join(tmpdir(), 'context-steering-workspace-'));
 }
