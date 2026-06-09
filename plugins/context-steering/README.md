@@ -7,7 +7,7 @@ Context Steering is a Codex plugin for long development sessions. It lets users 
 - Generates grouped checkpoint candidates in chat.
 - Lets the user keep, drop, or edit candidate items.
 - Writes the confirmed checkpoint to Markdown and JSON.
-- Loads the latest checkpoint after automatic compaction or in a new session.
+- Loads the latest checkpoint when the user asks after compaction or in a new session.
 
 ## What It Does Not Do
 
@@ -34,7 +34,7 @@ The plugin writes files only inside the active workspace:
 From the repository root, add the repo-local marketplace:
 
 ```bash
-codex plugin marketplace add .agents/plugins
+codex plugin marketplace add .
 codex plugin add context-steering@context-steering-local
 ```
 
@@ -44,8 +44,10 @@ Start a new Codex thread after installing so the skill is loaded.
 
 After changing the plugin, update its Codex cachebuster and reinstall:
 
+Adjust the helper path if your Codex skills live somewhere else.
+
 ```bash
-python3 /Users/xuyuanliang/.codex/skills/.system/plugin-creator/scripts/update_plugin_cachebuster.py plugins/context-steering
+python3 ~/.codex/skills/.system/plugin-creator/scripts/update_plugin_cachebuster.py plugins/context-steering
 codex plugin add context-steering@context-steering-local
 ```
 
@@ -53,7 +55,7 @@ Start a new Codex thread after reinstalling.
 
 ## Manual Script Test
 
-Create a checkpoint input file:
+Save this JSON as `/tmp/context-steering-input.json`:
 
 ```json
 {
