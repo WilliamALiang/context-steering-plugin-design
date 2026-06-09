@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import {
   buildRestorePrompt,
   normalizeCheckpoint,
   renderMarkdown,
-  validateCheckpoint
+  validateCheckpoint,
+  writeCheckpoint
 } from './checkpoint-lib.mjs';
 
 const fixedNow = new Date('2026-06-09T13:30:00Z');
@@ -70,9 +74,24 @@ test('buildRestorePrompt states priority order and excludes dropped items', () =
 
   assert.match(prompt, /Use this Context Steering checkpoint/);
   assert.match(prompt, /Latest user instructions in the current conversation still override this checkpoint/);
+  assert.match(prompt, /Priority order: high -> medium -> low/);
   assert.match(prompt, /Finish checkpoint scripts/);
   assert.match(prompt, /Run plugin validation/);
   assert.doesNotMatch(prompt, /Dropped text must not appear/);
+});
+
+test('normalizeCheckpoint regenerates restorePrompt so caller input cannot keep dropped text', () => {
+  const checkpoint = normalizeCheckpoint({
+    restorePrompt: 'Unsafe caller prompt includes dropped secret.',
+    items: [
+      { type: 'currentGoal', text: 'Keep only normalized summary text.', status: 'kept' },
+      { type: 'discardedAssumptions', text: 'dropped secret', status: 'dropped' }
+    ]
+  }, { now: fixedNow });
+
+  assert.match(checkpoint.restorePrompt, /Keep only normalized summary text/);
+  assert.doesNotMatch(checkpoint.restorePrompt, /Unsafe caller prompt/);
+  assert.doesNotMatch(checkpoint.restorePrompt, /dropped secret/);
 });
 
 test('validateCheckpoint accepts normalized checkpoints', () => {
@@ -82,3 +101,54 @@ test('validateCheckpoint accepts normalized checkpoints', () => {
 
   assert.equal(validateCheckpoint(checkpoint), true);
 });
+
+test('writeCheckpoint preserves repeated same-second backups with unique history names', () => {
+  const workspacePath = mkdtempSync(join(tmpdir(), 'context-steering-'));
+  try {
+    withFixedGlobalDate(fixedNow, () => {
+      writeCheckpoint(workspacePath, normalizeCheckpoint({
+        items: [{ type: 'currentGoal', text: 'First checkpoint.', status: 'kept' }]
+      }, { now: fixedNow }));
+      writeCheckpoint(workspacePath, normalizeCheckpoint({
+        items: [{ type: 'currentGoal', text: 'Second checkpoint.', status: 'kept' }]
+      }, { now: fixedNow }));
+      writeCheckpoint(workspacePath, normalizeCheckpoint({
+        items: [{ type: 'currentGoal', text: 'Third checkpoint.', status: 'kept' }]
+      }, { now: fixedNow }));
+    });
+
+    const historyFiles = readdirSync(join(workspacePath, '.codex', 'context-steering', 'history'));
+    const jsonHistory = historyFiles.filter((fileName) => fileName.endsWith('.json'));
+    const markdownHistory = historyFiles.filter((fileName) => fileName.endsWith('.md'));
+
+    assert.equal(jsonHistory.length, 2);
+    assert.equal(markdownHistory.length, 2);
+    assert.equal(new Set(historyFiles).size, historyFiles.length);
+  } finally {
+    rmSync(workspacePath, { recursive: true, force: true });
+  }
+});
+
+function withFixedGlobalDate(date, callback) {
+  const RealDate = globalThis.Date;
+  class FixedDate extends RealDate {
+    constructor(...args) {
+      if (args.length === 0) {
+        super(date.toISOString());
+      } else {
+        super(...args);
+      }
+    }
+
+    static now() {
+      return date.getTime();
+    }
+  }
+
+  globalThis.Date = FixedDate;
+  try {
+    callback();
+  } finally {
+    globalThis.Date = RealDate;
+  }
+}

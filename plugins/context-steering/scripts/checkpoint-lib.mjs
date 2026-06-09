@@ -70,7 +70,7 @@ export function normalizeCheckpoint(input, options = {}) {
     items,
     restorePrompt: ''
   };
-  checkpoint.restorePrompt = input.restorePrompt ?? buildRestorePrompt(checkpoint);
+  checkpoint.restorePrompt = buildRestorePrompt(checkpoint);
   validateCheckpoint(checkpoint);
   return checkpoint;
 }
@@ -135,6 +135,7 @@ export function buildRestorePrompt(checkpoint) {
   return [
     'Use this Context Steering checkpoint as the steering context for the next turn.',
     'Latest user instructions in the current conversation still override this checkpoint.',
+    'Priority order: high -> medium -> low.',
     'Dropped items and older chat history must not override the checkpoint.',
     '',
     body
@@ -249,9 +250,21 @@ function preserveExistingCheckpoint(paths) {
   }
   const stamp = checkpointIdFromDate(new Date());
   if (existsSync(paths.jsonPath)) {
-    copyFileSync(paths.jsonPath, join(paths.historyDir, `${stamp}.json`));
+    copyFileSync(paths.jsonPath, uniqueHistoryPath(paths.historyDir, stamp, 'json'));
   }
   if (existsSync(paths.markdownPath)) {
-    copyFileSync(paths.markdownPath, join(paths.historyDir, `${stamp}.md`));
+    copyFileSync(paths.markdownPath, uniqueHistoryPath(paths.historyDir, stamp, 'md'));
+  }
+}
+
+function uniqueHistoryPath(historyDir, stamp, extension) {
+  let index = 0;
+  while (true) {
+    const suffix = index === 0 ? '' : `-${index}`;
+    const filePath = join(historyDir, `${stamp}${suffix}.${extension}`);
+    if (!existsSync(filePath)) {
+      return filePath;
+    }
+    index += 1;
   }
 }
