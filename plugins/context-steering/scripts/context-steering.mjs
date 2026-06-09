@@ -8,28 +8,47 @@ import {
   writeCheckpoint
 } from './checkpoint-lib.mjs';
 
+const COMMAND_OPTIONS = {
+  write: new Set(['input', 'workspace', 'help']),
+  load: new Set(['workspace', 'json', 'help']),
+  validate: new Set(['input', 'help'])
+};
+
+const OPTION_DEFINITIONS = {
+  '--input': { name: 'input', takesValue: true },
+  '--workspace': { name: 'workspace', takesValue: true },
+  '--json': { name: 'json', takesValue: false },
+  '--help': { name: 'help', takesValue: false },
+  '-h': { name: 'help', takesValue: false }
+};
+
 function parseArgs(argv) {
-  if (argv[0] === '--help' || argv[0] === '-h') {
+  if (!argv[0] || argv[0] === '--help' || argv[0] === '-h') {
     return { help: true };
   }
 
   const [command, ...rest] = argv;
+  const allowedOptions = COMMAND_OPTIONS[command];
+  if (!allowedOptions) {
+    throw new Error(`Unknown command: ${command}`);
+  }
+
   const options = { command };
 
   for (let index = 0; index < rest.length; index += 1) {
     const arg = rest[index];
-    if (arg === '--input') {
-      options.input = requireValue(rest, index, arg);
-      index += 1;
-    } else if (arg === '--workspace') {
-      options.workspace = requireValue(rest, index, arg);
-      index += 1;
-    } else if (arg === '--json') {
-      options.json = true;
-    } else if (arg === '--help' || arg === '-h') {
-      options.help = true;
-    } else {
+    const definition = OPTION_DEFINITIONS[arg];
+    if (!definition) {
       throw new Error(`Unknown argument: ${arg}`);
+    }
+    if (!allowedOptions.has(definition.name)) {
+      throw new Error(`Unsupported option ${arg} for ${command}`);
+    }
+    if (definition.takesValue) {
+      options[definition.name] = requireValue(rest, index, arg);
+      index += 1;
+    } else {
+      options[definition.name] = true;
     }
   }
 
@@ -70,7 +89,7 @@ export function run(argv = process.argv.slice(2)) {
     const inputPath = requireOption(options, 'input');
     const workspace = requireOption(options, 'workspace');
     const raw = readJsonFile(inputPath);
-    const checkpoint = normalizeCheckpoint(raw, { workspace: raw.source?.workspace });
+    const checkpoint = normalizeCheckpoint(raw, { workspace });
     const paths = writeCheckpoint(workspace, checkpoint);
     return `Wrote Context Steering checkpoint\nJSON: ${paths.jsonPath}\nMarkdown: ${paths.markdownPath}\n`;
   }

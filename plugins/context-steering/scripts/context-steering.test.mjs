@@ -14,6 +14,13 @@ test('top-level help prints usage', () => {
   assert.match(result.stdout, /Usage:/);
 });
 
+test('no command prints usage', () => {
+  const result = spawnSync('node', [cliPath], { encoding: 'utf8' });
+
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /Usage:/);
+});
+
 function tmpWorkspace() {
   return mkdtempSync(join(tmpdir(), 'context-steering-workspace-'));
 }
@@ -42,6 +49,18 @@ test('write command creates JSON and Markdown checkpoints', () => {
   assert.equal(checkpoint.source.workspace, 'cli-test');
   assert.match(markdown, /Create CLI checkpoint writer/);
   assert.doesNotMatch(checkpoint.restorePrompt, /Dropped items enter restore prompt/);
+});
+
+test('write command uses CLI workspace as source fallback', () => {
+  const workspace = tmpWorkspace();
+  const inputPath = writeInput(workspace, {
+    items: [{ type: 'currentGoal', text: 'Use CLI workspace fallback.', status: 'kept' }]
+  });
+
+  execFileSync('node', [cliPath, 'write', '--input', inputPath, '--workspace', workspace], { encoding: 'utf8' });
+  const checkpoint = JSON.parse(readFileSync(join(workspace, '.codex/context-steering/checkpoint.json'), 'utf8'));
+
+  assert.equal(checkpoint.source.workspace, workspace);
 });
 
 test('load command prints restore prompt text by default', () => {
@@ -82,4 +101,23 @@ test('validate command exits non-zero for invalid input', () => {
 
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Invalid checkpoint item type/);
+});
+
+test('unknown command with help exits non-zero', () => {
+  const result = spawnSync('node', [cliPath, 'does-not-exist', '--help'], { encoding: 'utf8' });
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Unknown command/);
+});
+
+test('validate rejects unsupported workspace option', () => {
+  const workspace = tmpWorkspace();
+  const inputPath = writeInput(workspace, {
+    items: [{ type: 'currentGoal', text: 'Valid input.', status: 'kept' }]
+  });
+
+  const result = spawnSync('node', [cliPath, 'validate', '--workspace', workspace, '--input', inputPath], { encoding: 'utf8' });
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Unsupported option --workspace for validate/);
 });
