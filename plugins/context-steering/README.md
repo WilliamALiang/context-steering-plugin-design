@@ -1,18 +1,90 @@
 # Context Steering
 
-Context Steering is a Codex plugin for long sessions where users want explicit control over what the model should remember after context compression.
+Context Steering is a Codex plugin for long development sessions. It lets users create a manual, user-reviewed checkpoint of what Codex should remember after context compression.
 
-## MVP Behavior
+## What It Does
 
-- Generate grouped context summary candidates in chat.
-- Let the user keep, drop, or edit items.
-- Save the confirmed checkpoint to Markdown and JSON.
-- Load the latest checkpoint after compaction or in a new session.
+- Generates grouped checkpoint candidates in chat.
+- Lets the user keep, drop, or edit candidate items.
+- Writes the confirmed checkpoint to Markdown and JSON.
+- Loads the latest checkpoint after automatic compaction or in a new session.
 
-## Limitation
+## What It Does Not Do
 
-The MVP does not intercept Codex automatic context compression. Automatic pre-compaction review depends on future Codex host hooks.
+- It does not intercept Codex automatic context compression.
+- It does not modify Codex internal compaction summaries.
+- It does not pause Codex automatically before compaction.
+- It does not store complete chat transcripts.
+- It does not send checkpoint data to external services.
 
-## Data Boundary
+## Data Written
 
-The plugin writes user-confirmed checkpoint files under `.codex/context-steering/` in the active workspace. It does not store full chat transcripts and does not send checkpoint data to external services.
+The plugin writes files only inside the active workspace:
+
+```text
+.codex/context-steering/checkpoint.md
+.codex/context-steering/checkpoint.json
+.codex/context-steering/history/
+```
+
+`checkpoint.md` is human-readable. `checkpoint.json` is used for restore. Previous checkpoint files are copied to `history/` before a new checkpoint overwrites the active files.
+
+## Install From This Repository
+
+From the repository root, add the repo-local marketplace:
+
+```bash
+codex plugin marketplace add .agents/plugins
+codex plugin add context-steering@context-steering-local
+```
+
+Start a new Codex thread after installing so the skill is loaded.
+
+## Local Development Update
+
+After changing the plugin, update its Codex cachebuster and reinstall:
+
+```bash
+python3 /Users/xuyuanliang/.codex/skills/.system/plugin-creator/scripts/update_plugin_cachebuster.py plugins/context-steering
+codex plugin add context-steering@context-steering-local
+```
+
+Start a new Codex thread after reinstalling.
+
+## Manual Script Test
+
+Create a checkpoint input file:
+
+```json
+{
+  "source": {
+    "mode": "manual-chat-review",
+    "workspace": "demo",
+    "createdBy": "context-steering"
+  },
+  "items": [
+    {
+      "type": "currentGoal",
+      "text": "Build the Context Steering plugin.",
+      "status": "kept",
+      "priority": "high"
+    }
+  ]
+}
+```
+
+Write the checkpoint:
+
+```bash
+node plugins/context-steering/scripts/context-steering.mjs write --input /tmp/context-steering-input.json --workspace .
+```
+
+Load the restore prompt:
+
+```bash
+node plugins/context-steering/scripts/context-steering.mjs load --workspace .
+```
+
+## Future Upgrade
+
+If Codex exposes host-level compaction hooks later, this plugin can reuse the same checkpoint item model and review operations for automatic pre-compaction review.
