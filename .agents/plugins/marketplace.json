@@ -1,0 +1,20 @@
+{
+  "name": "context-steering-local",
+  "interface": {
+    "displayName": "Context Steering Local"
+  },
+  "plugins": [
+    {
+      "name": "context-steering",
+      "source": {
+        "source": "local",
+        "path": "./plugins/context-steering"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

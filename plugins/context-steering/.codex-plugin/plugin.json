@@ -1,0 +1,36 @@
+{
+  "name": "context-steering",
+  "version": "0.1.0",
+  "description": "Manual context checkpoint steering for long Codex sessions.",
+  "author": {
+    "name": "William A. Liang",
+    "url": "https://github.com/WilliamALiang"
+  },
+  "repository": "https://github.com/WilliamALiang/context-steering-plugin-design",
+  "license": "MIT",
+  "keywords": [
+    "codex",
+    "context",
+    "checkpoint",
+    "steering",
+    "long-session"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Context Steering",
+    "shortDescription": "Review and reload manual context checkpoints.",
+    "longDescription": "Context Steering helps Codex users preserve the current goal, constraints, decisions, discarded assumptions, and next steps during long sessions. The MVP uses manual checkpoints and does not intercept Codex automatic context compression.",
+    "developerName": "William A. Liang",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Generate a Context Steering checkpoint.",
+      "Load the latest Context Steering checkpoint.",
+      "Update the current Context Steering checkpoint."
+    ],
+    "brandColor": "#2563EB"
+  }
+}
