@@ -43,9 +43,10 @@ When the user asks to generate or review a checkpoint:
 
 1. Summarize only the currently visible conversation and workspace facts.
 2. Do not include stale assumptions if the user rejected them.
-3. Prefer short, directly actionable items.
-4. Output numbered candidates in chat.
-5. Ask the user to reply with keep, drop, or edit instructions.
+3. Phrase `discardedAssumptions` as negative guardrails, such as "Do not assume X."
+4. Prefer short, directly actionable items.
+5. Output numbered candidates in chat.
+6. Ask the user to reply with keep, drop, or edit instructions.
 
 Use this display format:
 
@@ -60,11 +61,10 @@ C1. MVP must not depend on automatic compaction hooks.
 C2. Plugin must be installable through a Codex marketplace entry.
 
 Discarded Assumptions
-D1. The MVP can intercept Codex automatic compression.
+D1. Do not assume the MVP can intercept Codex automatic compression.
 
 Reply with instructions such as:
-- keep G1 C1 C2
-- drop D1
+- keep G1 C1 C2 D1
 - edit C1: MVP is a manual checkpoint workflow until Codex exposes compaction hooks
 ```
 
@@ -78,6 +78,8 @@ When the user gives review instructions:
 4. Mark dropped items with `status: "dropped"`.
 5. Mark retained unchanged items with `status: "kept"`.
 6. Run the checkpoint CLI from the plugin root.
+
+Schema note: `priority` must be `high`, `medium`, or `low`; omitted priority defaults to `medium`.
 
 The JSON object must use this shape:
 
@@ -121,8 +123,9 @@ When the user asks to load or restore a checkpoint:
 
 1. Run the CLI load command.
 2. Treat the returned restore prompt as active steering context.
-3. Restate the restored current goal, hard constraints, discarded assumptions, and next steps.
-4. If the current user instruction conflicts with the checkpoint, follow the current user instruction and recommend updating the checkpoint.
+3. Restate all non-empty kept restore sections from the loaded restore prompt, with current goal, hard constraints, discarded assumptions, and next steps as minimum highlights.
+4. Base restore summaries only on the loaded `restorePrompt` or checkpoint items with `status: "kept"` or `status: "edited"`; never summarize `status: "dropped"` items.
+5. If the current user instruction conflicts with the checkpoint, follow the current user instruction and recommend updating the checkpoint.
 
 Run:
 
@@ -144,4 +147,4 @@ When the user changes direction after loading a checkpoint:
 - Keep checkpoint review output concise.
 - Use item IDs for review.
 - Do not claim automatic compaction interception.
-- Do not include dropped items in restore summaries.
+- Do not include `status: "dropped"` items in restore summaries.
