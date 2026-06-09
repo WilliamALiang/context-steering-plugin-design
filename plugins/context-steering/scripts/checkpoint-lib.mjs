@@ -177,15 +177,7 @@ export function renderMarkdown(checkpoint) {
 }
 
 export function validateCheckpoint(checkpoint) {
-  if (checkpoint.schemaVersion !== CHECKPOINT_SCHEMA_VERSION) {
-    throw new Error(`Unsupported checkpoint schema version: ${checkpoint.schemaVersion}`);
-  }
-  if (!checkpoint.checkpointId) {
-    throw new Error('checkpointId is required');
-  }
-  if (!checkpoint.source || typeof checkpoint.source.workspace !== 'string') {
-    throw new Error('source.workspace is required');
-  }
+  validateCheckpointMetadata(checkpoint);
   if (!checkpoint.summary) {
     throw new Error('summary is required');
   }
@@ -198,12 +190,71 @@ export function validateCheckpoint(checkpoint) {
     throw new Error('items must be an array');
   }
   for (const item of checkpoint.items) {
-    normalizeItem(item, Object.fromEntries(ITEM_TYPES.map((type) => [type, 0])), new Date(item.createdAt ?? Date.now()));
+    validateCheckpointItem(item);
   }
   if (typeof checkpoint.restorePrompt !== 'string' || checkpoint.restorePrompt.trim() === '') {
     throw new Error('restorePrompt is required');
   }
+  const expectedSummary = summarizeItems(checkpoint.items);
+  for (const type of ITEM_TYPES) {
+    if (!arraysEqual(checkpoint.summary[type], expectedSummary[type])) {
+      throw new Error('summary must match checkpoint items');
+    }
+  }
+  const expectedRestorePrompt = buildRestorePrompt({
+    ...checkpoint,
+    summary: expectedSummary
+  });
+  if (checkpoint.restorePrompt !== expectedRestorePrompt) {
+    throw new Error('restorePrompt must match checkpoint items');
+  }
   return true;
+}
+
+function validateCheckpointMetadata(checkpoint) {
+  if (checkpoint.schemaVersion !== CHECKPOINT_SCHEMA_VERSION) {
+    throw new Error(`Unsupported checkpoint schema version: ${checkpoint.schemaVersion}`);
+  }
+  if (!checkpoint.checkpointId) {
+    throw new Error('checkpointId is required');
+  }
+  if (!checkpoint.source || typeof checkpoint.source.workspace !== 'string') {
+    throw new Error('source.workspace is required');
+  }
+}
+
+function validateCheckpointItem(item) {
+  if (typeof item.id !== 'string' || item.id.trim() === '') {
+    throw new Error('Checkpoint item id is required');
+  }
+  if (!ITEM_TYPES.includes(item.type)) {
+    throw new Error(`Invalid checkpoint item type: ${item.type}`);
+  }
+  if (typeof item.text !== 'string' || item.text.trim() === '') {
+    throw new Error('Checkpoint item text is required');
+  }
+  if (!Object.hasOwn(item, 'status') || item.status === undefined) {
+    throw new Error('Checkpoint item status is required');
+  }
+  if (!ITEM_STATUSES.includes(item.status)) {
+    throw new Error(`Invalid checkpoint item status: ${item.status}`);
+  }
+  if (!Object.hasOwn(item, 'priority') || item.priority === undefined) {
+    throw new Error('Checkpoint item priority is required');
+  }
+  if (!ITEM_PRIORITIES.includes(item.priority)) {
+    throw new Error(`Invalid checkpoint item priority: ${item.priority}`);
+  }
+  if (typeof item.userEdited !== 'boolean') {
+    throw new Error('Checkpoint item userEdited is required');
+  }
+  if (typeof item.createdAt !== 'string' || item.createdAt.trim() === '' || Number.isNaN(Date.parse(item.createdAt))) {
+    throw new Error('Checkpoint item createdAt is required');
+  }
+}
+
+function arraysEqual(left, right) {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
 export function readJsonFile(filePath) {
@@ -240,8 +291,23 @@ export function loadCheckpoint(workspacePath) {
     throw new Error(`No Context Steering checkpoint found at ${paths.jsonPath}`);
   }
   const checkpoint = readJsonFile(paths.jsonPath);
-  validateCheckpoint(checkpoint);
-  return checkpoint;
+  validateCheckpointMetadata(checkpoint);
+  validatePersistedItems(checkpoint);
+  return normalizeCheckpoint({
+    schemaVersion: checkpoint.schemaVersion,
+    checkpointId: checkpoint.checkpointId,
+    source: checkpoint.source,
+    items: checkpoint.items
+  });
+}
+
+function validatePersistedItems(checkpoint) {
+  if (!Array.isArray(checkpoint.items)) {
+    throw new Error('items must be an array');
+  }
+  for (const item of checkpoint.items) {
+    validateCheckpointItem(item);
+  }
 }
 
 function preserveExistingCheckpoint(paths) {

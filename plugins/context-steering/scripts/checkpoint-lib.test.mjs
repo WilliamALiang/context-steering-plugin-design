@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
   buildRestorePrompt,
+  loadCheckpoint,
   normalizeCheckpoint,
   renderMarkdown,
   validateCheckpoint,
@@ -41,6 +42,23 @@ test('validateCheckpoint rejects unknown item types and statuses', () => {
   assert.throws(() => normalizeCheckpoint({
     items: [{ type: 'currentGoal', text: 'Invalid status', status: 'archived' }]
   }, { now: fixedNow }), /Invalid checkpoint item status/);
+
+  assert.throws(() => normalizeCheckpoint({
+    items: [{ type: 'currentGoal', text: 'Invalid priority', status: 'kept', priority: 'urgent' }]
+  }, { now: fixedNow }), /Invalid checkpoint item priority/);
+
+  assert.throws(() => normalizeCheckpoint({
+    items: [{ type: 'currentGoal', text: '   ', status: 'kept' }]
+  }, { now: fixedNow }), /Checkpoint item text is required/);
+});
+
+test('normalizeCheckpoint defaults missing status and priority for candidate input', () => {
+  const checkpoint = normalizeCheckpoint({
+    items: [{ type: 'currentGoal', text: 'Defaults are applied.' }]
+  }, { now: fixedNow });
+
+  assert.equal(checkpoint.items[0].status, 'kept');
+  assert.equal(checkpoint.items[0].priority, 'medium');
 });
 
 test('renderMarkdown includes keep, edit, and drop markers', () => {
@@ -100,6 +118,61 @@ test('validateCheckpoint accepts normalized checkpoints', () => {
   }, { now: fixedNow });
 
   assert.equal(validateCheckpoint(checkpoint), true);
+});
+
+test('validateCheckpoint rejects missing persisted item status or priority', () => {
+  const checkpoint = normalizeCheckpoint({
+    items: [{ type: 'currentGoal', text: 'Persisted checkpoint item.', status: 'kept' }]
+  }, { now: fixedNow });
+
+  const missingStatus = {
+    ...checkpoint,
+    items: [{ ...checkpoint.items[0] }]
+  };
+  delete missingStatus.items[0].status;
+
+  const missingPriority = {
+    ...checkpoint,
+    items: [{ ...checkpoint.items[0] }]
+  };
+  delete missingPriority.items[0].priority;
+
+  assert.throws(() => validateCheckpoint(missingStatus), /Checkpoint item status is required/);
+  assert.throws(() => validateCheckpoint(missingPriority), /Checkpoint item priority is required/);
+});
+
+test('loadCheckpoint canonicalizes persisted summary and restorePrompt from items', () => {
+  const workspacePath = mkdtempSync(join(tmpdir(), 'context-steering-'));
+  try {
+    const checkpoint = normalizeCheckpoint({
+      source: { workspace: 'persisted-workspace' },
+      items: [
+        { type: 'currentGoal', text: 'Load canonical checkpoint.', status: 'kept' },
+        { type: 'discardedAssumptions', text: 'Persisted dropped text must vanish.', status: 'dropped' }
+      ]
+    }, { now: fixedNow });
+    const malformed = {
+      ...checkpoint,
+      summary: {
+        ...checkpoint.summary,
+        discardedAssumptions: ['Persisted dropped text must vanish.']
+      },
+      restorePrompt: 'Unsafe persisted restorePrompt includes Persisted dropped text must vanish.'
+    };
+    const checkpointDir = join(workspacePath, '.codex', 'context-steering');
+    mkdirSync(checkpointDir, { recursive: true });
+    writeFileSync(join(checkpointDir, 'checkpoint.json'), `${JSON.stringify(malformed, null, 2)}\n`);
+
+    const loaded = loadCheckpoint(workspacePath);
+
+    assert.equal(loaded.checkpointId, checkpoint.checkpointId);
+    assert.equal(loaded.source.workspace, 'persisted-workspace');
+    assert.deepEqual(loaded.summary.discardedAssumptions, []);
+    assert.match(loaded.restorePrompt, /Load canonical checkpoint/);
+    assert.doesNotMatch(loaded.restorePrompt, /Persisted dropped text must vanish/);
+  } finally {
+    rmSync(workspacePath, { recursive: true, force: true });
+  }
 });
 
 test('writeCheckpoint preserves repeated same-second backups with unique history names', () => {
