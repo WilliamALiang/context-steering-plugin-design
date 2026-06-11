@@ -29,6 +29,8 @@ The plugin writes files only inside the active workspace:
 
 `checkpoint.md` is human-readable. `checkpoint.json` is used for restore. Previous checkpoint files are copied to `history/` before a new checkpoint overwrites the active files.
 
+Dropped items are retained locally in the checkpoint files and history for audit, but they are excluded from the generated summary and restore prompt.
+
 ## Install From This Repository
 
 From the repository root, add the repo-local marketplace:
